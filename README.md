@@ -1,0 +1,1 @@
+# Adverse-Drug-Reaction-Knowledge-Graph-from-Summaries-of-Product-Characteristics-SmPC-
