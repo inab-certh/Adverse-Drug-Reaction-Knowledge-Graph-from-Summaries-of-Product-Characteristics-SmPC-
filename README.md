@@ -360,3 +360,164 @@ pip install requests json
 - **Error Handling**: Robust error management for API failures
 - **JSON Output**: Structured text extraction results
 - **Configurable**: Flexible input/output directory configuration
+
+## Main_logic
+
+conda install conda-forge::rdflib
+pip install pdfplumber
+conda install conda-forge::pypdf2
+pip install --upgrade google-genai
+
+**Key configuration sections:**
+
+- **API and Database**
+  - `API_KEY`: Authentication key for the OCR or language model API (e.g., Gemini, Mistral, etc.).
+  - `DATABASE_URL`: Path to the local or remote database used to store structured medicine data (SQLite in this setup).
+
+- **File System Paths**
+  - `ROOT_DIR`: Project root directory (automatically detected).
+  - `PDF_DIRECTORY`: Directory containing the SmPC PDF files to be processed.
+  - `OUTPUT_FOLDER`: Directory where processed RDF (TTL) files are stored.
+  - `CACHE_DIR`: Local cache directory for temporary file storage.
+
+- **RDF and Ontology Configuration**
+  - `ADR`: Base namespace for the ADR (Adverse Drug Reaction) ontology.
+  - `REQUIRED_CLASSES_EXACT`: Core ontology classes that must be present (e.g., `Drug`, `AdverseReaction`, `Frequency`).
+  - `OPTIONAL_CLASSES_EXACT`: Secondary ontology classes that enrich the graph but are not strictly required.
+  - `EXTENDED_CLASSES_VALID`: Valid subclasses that extend the core ontology (e.g., `SeriousAdverseReaction`, `VeryCommon`, `PregnantWomen`).
+  - `ALL_VALID_CLASSES`: The union of all valid classes used for ontology validation.
+
+- **Data Validation and Auto-Correction**
+  - `AUTO_CORRECT_TYPOS`: Enables automatic correction of class or label typos during RDF validation.
+  - `SIMILARITY_THRESHOLD`: Minimum string similarity score for auto-correction.
+  - `MAX_CORRECTIONS_PER_FILE`: Maximum number of automatic corrections allowed per file.
+
+- **Logging**
+  - `LOG_FILE`: Log file for RDF structure or parsing errors.
+  - `CORRECTIONS_LOG_FILE`: Log file for typo correction events.
+
+- **Medicine Selection Filters**
+  - `MEDICINE_FILTERS`: Dictionary of filtering conditions applied when selecting medicines (e.g., only `authorised` drugs).
+
+### Database Utilities (`database_utils.py`)
+
+This module manages database access and queries for medicine and document data using SQLAlchemy.  
+It connects to the local SQLite database and provides helper functions for retrieving authorised medicines, gathering statistics, and enriching prompts with structured metadata.
+
+**Main functions:**
+
+- **`get_authorized_human_medicines_with_documents(limit=None)`**  
+  Returns authorised medicines that have valid associated PDF documents.  
+  Verifies the file paths across multiple directories.
+
+- **`get_medicine_statistics()`**  
+  Prints summary statistics: total medicines, authorised entries, and those linked with documents.
+
+- **`find_medicine_by_name(name)`**  
+  Searches for a medicine by name (case-insensitive). Returns a `Medicine` object if found.
+
+- **`build_superprompt(medicine_name, base_prompt)`**  
+  Appends structured metadata (from the database) to a text prompt.  
+  Useful for LLM or OCR workflows needing drug-specific context.
+
+- **`close_session()`**  
+  Safely closes the SQLAlchemy session.
+
+### PDF Cropping Utility (`pdf_cropper.py`)
+
+This module detects and extracts **section 4.8 (“Undesirable effects”)** from SmPC PDF documents.  
+It uses `pdfplumber` for text extraction and `PyPDF2` for creating cropped PDFs.
+
+**Main features:**
+- Detects section 4.8 by scanning PDF text line by line using robust regex patterns.
+- Handles English and French headings (e.g., *“4.8 Undesirable effects”* / *“4.8 Effets indésirables”*).
+- Automatically identifies where the section ends (usually at section 4.9 or 5.x).
+- Extracts the corresponding pages and saves them as a new, smaller PDF.
+
+**Key functions:**
+- `find_section_pages(pdf_path)`:  
+  Scans the PDF and returns page indices belonging to section 4.8.
+- `extract_section_as_pdf(input_pdf_path, output_pdf_path, page_indices)`:  
+  Saves selected pages into a new PDF file.
+- `test_real_format_detection(pdf_path)`:  
+  Diagnostic function to verify where section markers appear in a real document.
+- `process_pdf_folder(input_folder, output_folder, log_file="processed_pdfs.log")`:  
+  Processes all PDFs in a folder, extracts section 4.8 from each, and logs processed files to avoid duplicates.
+
+**Example:**
+```python
+from pdf_cropper import process_pdf_folder
+
+process_pdf_folder(
+    input_folder="../pdfs",
+    output_folder="./cropped_pdfs"
+)
+```
+
+### PDF Processing with Caching (`pdf_processing.py`)
+
+This module automates the extraction and model processing of section **4.8 (“Undesirable effects”)** from PDF documents.  
+It integrates caching and fallback logic to efficiently handle repeated model runs.
+
+**Main features:**
+- Detects and crops section 4.8 using the `pdf_cropper` utility.  
+- Caches cropped PDFs on disk to avoid reprocessing.  
+- Falls back to the full PDF if section 4.8 is not found or extraction fails.  
+- Sends the resulting PDF (cropped or full) to an AI model via `model.generate_content([...])`.
+
+**Key function:**
+- `process_pdf_with_cropping_cached(pdf_path, prompt, model, attempts=0)`  
+  Handles the full workflow:
+  1. Check cache for a pre-cropped section 4.8.
+  2. If absent, extract and store the section in cache.
+  3. Send the PDF and prompt to the model for processing.
+  4. Return the model’s text output.
+
+**Example:**
+```python
+from pdf_processing import process_pdf_with_cropping_cached
+from gemini_api import gemini_model  # example model wrapper
+
+response = process_pdf_with_cropping_cached(
+    pdf_path=Path("../pdfs/example.pdf"),
+    prompt="Summarize section 4.8 adverse reactions.",
+    model=gemini_model
+)
+print(response)
+```
+
+### Main Processing Pipeline (`main_processor.py`)
+
+This script is the **central pipeline** that generates RDF/Turtle knowledge graphs from authorised SmPC PDFs using **Google Gemini**.
+
+**Overview:**
+- Connects to the local SQLite database to retrieve authorised human medicines and their PDFs.
+- Builds context-enriched prompts for Gemini using structured metadata.
+- Extracts section 4.8 (“Undesirable effects”) via cached PDF cropping.
+- Sends the processed content to Gemini for text-to-RDF generation.
+- Validates, corrects, and saves RDF/Turtle outputs.
+- Logs invalid results and detailed validation reports.
+
+**Main functions:**
+- `main(limit_files=1462)`  
+  Orchestrates the entire pipeline:
+  1. Configure Gemini and create output folders.  
+  2. Retrieve authorised medicines with PDFs from the database.  
+  3. Build personalized prompts and process PDFs via Gemini.  
+  4. Clean, validate, and correct generated RDF.  
+  5. Output valid `.ttl` files and log invalid ones.  
+  6. Print run statistics and close the database session.
+
+- `build_superprompt_from_medicine(medicine, base_prompt)`  
+  Builds a JSON-structured block of metadata from a `Medicine` ORM object and appends it to the base prompt for LLM context.
+
+**Example usage:**
+```python
+from main_logic.main_processor import main
+
+# Run the full pipeline
+main(limit_files=500)
+```
+
+
+The same logic applies for all processing_files.
