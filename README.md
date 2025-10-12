@@ -243,3 +243,120 @@ Each method includes built-in debugging support via the `DebugTools.execution_ti
   ```bash
   jupyter notebook main.ipynb
   ```
+
+## OCR Related
+
+This module handles **OCR (Optical Character Recognition)** processing for local PDF files using the **Mistral OCR API**.  
+
+### Dependencies
+
+```bash
+# OCR processing
+pip install mistralai
+
+# File handling and data processing
+pip install requests json
+```
+
+### File Structure and Functions
+
+#### **OCR Processing**
+
+- **`ocr_processing.py`**:  
+  This module handles OCR processing for local PDF files using the Mistral OCR API.  
+  It provides a complete workflow for uploading PDFs, extracting text, saving results, and keeping track of processed files to avoid duplicate work.
+
+  **Main class:**
+  - `OCRLocalProcessor`: Manages communication with the Mistral API, processes PDFs, and organizes results.
+
+  **Key features:**
+  - Initializes an output directory (`ocr_results/`) to store OCR results in JSON format
+  - Maintains a log file (`processed_files.log`) to record already processed PDFs
+  - Converts Mistral OCR responses into clean, JSON-serializable dictionaries
+  - Automatically skips previously processed files, unless the `force=True` option is set
+  - Supports batch processing of all PDFs in a given directory
+
+  **Main methods:**
+  - `process_single_pdf(pdf_path: Path)`: Uploads and processes a single PDF file through Mistral OCR, returning structured text data
+  - `process_pdf_directory(input_dir: str, force: bool = False)`: Scans a folder, processes only new PDFs (or all if `force=True`), and saves results as JSON files
+  - `list_pdf_files(input_dir: str)`: Lists all available PDF files in a directory
+  - Internal helper methods (`_init_log_file`, `_get_processed_files`, `_log_processed_file`, `_ocr_response_to_dict`) handle setup, logging, and serialization
+
+  **Example:**
+  ```python
+  from ocr_processing import OCRLocalProcessor
+
+  processor = OCRLocalProcessor(api_key="YOUR_API_KEY")
+  results = processor.process_pdf_directory("path/to/pdf_folder")
+  print(results)
+  ```
+  Each processed file produces a `.json` output containing OCR text and metadata.
+
+#### **Main Processing Notebook**
+
+- **`main.ipynb`**:  
+  This Jupyter Notebook provides an example of how to run the OCR pipeline using the `OCRLocalProcessor` class.  
+  It demonstrates how to initialize the processor, list available PDF files, and process them automatically.
+
+  **Workflow:**
+  1. Configure the API key and input/output directories
+  2. Instantiate the `OCRLocalProcessor` with these parameters
+  3. List all PDFs available for processing
+  4. Launch OCR processing on new files using `process_pdf_directory()`
+  5. Display a summary of processed and skipped files
+
+  **Example usage:**
+  ```python
+  from ocr_processing import OCRLocalProcessor
+
+  API_KEY = "your_api_key_here"
+  INPUT_DIR = "../scraping_related/output/pdf"
+  OUTPUT_DIR = "./ocr_results"
+
+  processor = OCRLocalProcessor(api_key=API_KEY, output_dir=OUTPUT_DIR)
+
+  # List available PDFs
+  pdf_files = processor.list_pdf_files(INPUT_DIR)
+  print(f"Found PDF files: {pdf_files}")
+
+  # Process new PDFs
+  results = processor.process_pdf_directory(INPUT_DIR, force=False)
+
+  # Print summary
+  print("\nProcessing summary:")
+  for result in results:
+      print(f"- {result['file']}: {result['status']}")
+  ```
+
+### Expected Outputs
+
+- **OCR-processed JSON files** saved under `ocr_results/`
+- **A log file** (`processed_files.log`) listing all successfully processed PDFs
+- **Console summary** showing each file's processing status (`OK`, `ERROR`, or `ALREADY_PROCESSED`)
+
+### Usage Instructions
+
+1. **Set up Mistral API access:**
+   ```bash
+   # Get your API key from Mistral AI platform
+   export MISTRAL_API_KEY="your_api_key_here"
+   ```
+
+2. **Run OCR processing:**
+   ```bash
+   cd ocr_related
+   jupyter notebook main.ipynb
+   ```
+
+3. **Configure processing parameters:**
+   - `INPUT_DIR`: Directory containing PDF files to process
+   - `OUTPUT_DIR`: Directory where OCR results will be saved
+   - `force=False`: Skip already processed files (set to `True` to reprocess all)
+
+### Key Features
+
+- **Batch Processing**: Process multiple PDFs automatically
+- **Progress Tracking**: Avoid reprocessing files with intelligent logging
+- **Error Handling**: Robust error management for API failures
+- **JSON Output**: Structured text extraction results
+- **Configurable**: Flexible input/output directory configuration
