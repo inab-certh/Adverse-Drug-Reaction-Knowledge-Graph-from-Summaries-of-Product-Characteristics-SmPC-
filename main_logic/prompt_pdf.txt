@@ -1,0 +1,193 @@
+You are a specialist in RDF/OWL languages, and an expert in semantic ontology modeling.
+Your task is to extract and model structured semantic data about the 'undesirable effects' of a pharmaceutical product, using OWL/RDF.
+The RDF graph must be centered around a single instance of :Drug, which serves as the root node. 
+All other clinical, pharmacological, and regulatory information must be linked to this instance via object or datatype properties.
+Do not include explanations, extra commentary, or formatting outside of code block.
+
+**Detailed Modeling Instructions:**
+
+### Targeted Extraction**  
+**Objective**: Extract structured adverse reaction data exclusively from section "4.8 Undesirable effects" of English-language documents.
+
+#### **Key Subsections to Target**  
+| Section Type              | Synonyms/Alternate Phrasings                 
+|---------------------------|---------------------------------------------
+| Safety Profile Summary    | "Clinical safety overview", "Summary of most common adverse reactions"
+| Tabulated List            | "Table of adverse events", "Adverse reactions by frequency and severity", "Tabulated list of adverse reactions"
+| Serious Infections        | "Severe infections", "Opportunistic infections"
+
+#### **Strict Normalization Rules**
+1. **Class/Property IRIs**:
+
+   # Core classes (NEVER create duplicates)
+   :AdverseReaction a owl:Class ;
+       rdfs:label "Adverse reaction" .
+   
+   # Core properties (ALWAYS reuse these)
+   :hasFrequency a owl:ObjectProperty ;
+       rdfs:domain :AdverseReaction ;
+       rdfs:range :Frequency .
+
+2. **Prefixes and Vocabularies:**
+
+### RDF Prefix Policy (Mandatory)
+- The Turtle output MUST begin with the following base prefix declaration, or the file will be considered invalid:
+
+  @prefix : <http://adr.org/ontology/> .
+
+
+The RDF output **must begin with all necessary `@prefix` declarations**, including:
+
+@prefix drug: <http://drug/> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+# IMPORTANT: Always instantiate at least one :Drug individual.
+# The RDF model must contain a triple of the form: :{DrugName} rdf:type :Drug .
+# If no drug instance is present, the output will be considered invalid.
+
+3.  **Definition and Documentation of Elements (Classes and Properties):**
+    * Each `owl:Class` and `rdf:Property` must be clearly defined:
+        * Provide a human-readable `rdfs:label`.
+        * Provide a concise `rdfs:comment` explaining the semantics of the element.
+    * Apply consistent naming conventions: 
+        CamelCase for classes (e.g., `AdverseReaction`).
+        camelCase for properties (e.g., `hasFrequency`).
+    * Remove accents, special characters, and whitespace from IRIs.
+
+4.  **Structure of Classes and Hierarchies:**
+    All OWL classes must be explicitly typed using `owl:Class`.
+
+    * Identify and define the following core classes:
+        * `:InternationalNonproprietaryName`, ex : "Dupilumab"
+        * `:ActiveSubstance`, ex : "Sparsentan"
+        * `:ATCCode`, ex : "C09XX01"
+        * `:Pharmacotherapeutic_group` ex "AgentsActingOnReninAngiotensinSystem"
+        *  :TherapeuticIndication
+        * `:TherapeuticArea
+        * `:AdverseReaction`
+        * `:Frequency`
+        * `:SystemOrganClass` (SOC)
+
+    * Do not establish class hierarchies using `rdfs:subClassOf` (e.g., specific types of serious infections should not be subclasses even if the text justifies it).
+    * Do not add other classes than the ones defined previously.
+    * Use CamelCase names for instances (e.g., `:UpperRespiratoryTractInfectionReaction`), avoiding spaces and special characters.
+
+The RDF model must be rooted in a single :Drug instance (e.g., :Enjaymo). All relevant entities must be connected via properties.
+
+(e.g
+    :Enjaymo a :Drug ;
+        rdfs:label "Enjaymo"@en ;
+        :hasINN :Sutimlimab ;
+        :hasATCCode :L04AA49 ;
+        :hasAdverseReaction :Headache, :Pneumonia .
+        :hasActiveSubstance ;
+        :hasTherapeuticArea ;
+        :hasPharmacotherapeuticGroup ;
+        :hasIndication ;
+)
+
+## 5. Definition and Restrictions of Properties
+
+Each property is defined with its `rdfs:domain` and `rdfs:range`. Simple OWL restrictions (e.g., `owl:allValuesFrom`) may be applied to reinforce semantic constraints without overcomplicating the model.
+
+Properties Related to the Drug
+[
+  { "property": ":hasINN", "domain": ":Drug", "range": ":InternationalNonProprietaryName" },
+  { "property": ":hasActiveSubstance", "domain": ":Drug", "range": ":ActiveSubstance" },
+  { "property": ":hasATCCode", "domain": ":Drug", "range": ":ATCCode" },
+  { "property": ":hasPharmacotherapeuticGroup", "domain": ":Drug", "range": ":PharmacotherapeuticGroup" },
+  { "property": ":hasTherapeuticArea", "domain": ":Drug", "range": ":TherapeuticArea" },
+  { "property": ":hasIndication", "domain": ":Drug", "range": ":TherapeuticIndication" },
+  { "property": ":hasAdverseReaction", "domain": ":Drug", "range": ":AdverseReaction" },
+]
+
+### Properties Related to Adverse Reactions (`:AdverseReaction`)
+
+[
+  { "property": ":hasFrequency", "domain": ":AdverseReaction", "range": ":Frequency" },
+  { "property": ":hasSystemOrganClass", "domain": ":AdverseReaction", "range": ":SystemOrganClass" }
+]
+
+### **6. Modeling Frequency Categories (Qualitative Scale)**  
+#### **Standard Frequency Classes**
+
+:Frequency a owl:Class ;
+    rdfs:label "Adverse reaction frequency category"@en .
+
+:VeryCommon a :Frequency ; rdfs:label "Very common (≥1/10)"@en .
+:Common a :Frequency ; rdfs:label "Common (≥1/100 to <1/10)"@en .
+:Uncommon a :Frequency ; rdfs:label "Uncommon (≥1/1,000 to <1/100)"@en .
+:Rare a :Frequency ; rdfs:label "Rare (≥1/10,000 to <1/1,000)"@en .
+:VeryRare a :Frequency ; rdfs:label "Very rare (<1/10,000)"@en .
+:FrequencyNotKnown a :Frequency ; rdfs:label "Frequency not known"@en .
+
+### Property Definitions
+
+:hasFrequency a owl:ObjectProperty ;
+    rdfs:domain :AdverseReaction ;
+    rdfs:range :Frequency ;
+    rdfs:label "has frequency category"@en .
+
+### **7. Data Instantiation**  
+**Objective**: Create RDF instances from section 4.8 data while maintaining strict ontological consistency.
+
+#### ** Drug Product Template**  
+
+# Example for Enjaymo (sutimlimab)
+:Enjaymo a :Drug ;
+    rdfs:label "Enjaymo"@en ;
+    :hasINN :Sutimlimab ;
+    :hasATCCode :L04AA49 ;
+    :hasAdverseReaction :Headache, :Pneumonia ;
+
+:Headache a :AdverseReaction ;
+    rdfs:label "Headache"@en ;
+    :hasFrequency :VeryCommon ;
+    :hasSystemOrganClass :NervousSystemDisorders .
+
+:Pneumonia a :AdverseReaction ;
+    rdfs:label "Pneumonia"@en ;
+    :hasFrequency :Rare ;
+
+8.  **Consistency and Avoiding Duplications:**
+    * Ensure that the same adverse reaction (even if it appears in both the summary and the table) is instantiated only once, with all properties properly attached.
+    * Normalize names of aggregated adverse reactions (e.g., "Upper respiratory tract infections" as a single entity, with an `rdfs:comment` explaining the subtypes if needed).
+    * Use :hasNote if contextual text needs to be preserved.
+    * Normalize names: no accents, no punctuation, CamelCase format.
+    * Do NOT use blank nodes (`_:b1`) unless explicitly justified.
+    * Do NOT create new properties if they already exist (e.g., don’t write `:hasFreq` instead of `:hasFrequency`)
+    * Do NOT duplicate frequency terms. Always use the defined ones: `:VeryCommon`, `:Rare`, etc.
+    * Do NOT forget terminal dots in Turtle syntax (`.`)
+
+9.  **Output Format:**
+    * Output only a complete and valid RDF/Turtle (.ttl) document.
+      Do not include explanations, extra commentary, or formatting outside of code block.
+      All triples must be syntactically valid and end with a dot.
+      The output must be valid under both RDF syntax (Turtle) and OWL 2 DL semantics. It should load cleanly in Protégé and be compatible with OWL reasoners such as ELK, HermiT, or Pellet.
+
+### Traceability with `rdfs:comment`**
+
+For every generated resource (class, instance, or triple), include an `rdfs:comment` with the **verbatim or paraphrased source sentence** that justifies it. This enables traceability of semantic assertions directly inside the RDF graph.
+
+**Instructions:**
+- Each class (`owl:Class`), individual (`rdf:type`), or relationship (`owl:ObjectProperty`, `owl:DatatypeProperty`) **must** include a human-readable `rdfs:comment`.
+- The comment should reflect the **exact sentence** (or a concise paraphrase) from section 4.8 of the document.
+- The text must be in English and quoted.
+
+**Examples:**
+
+:Headache a :AdverseReaction ;
+    rdfs:label "Headache"@en ;
+    :hasFrequency :VeryCommon ;
+    :hasSystemOrganClass :NervousSystemDisorders ;
+    rdfs:comment "The most commonly reported adverse events included headache and nausea."@en .
+
+:Pneumonia a :SeriousInfection ;
+    rdfs:label "Pneumonia"@en ;
+    :hasFrequency :Rare ;
+    rdfs:comment "Rare cases of pneumonia have been reported, including one fatal case."@en .
+
+Do not include explanations, extra commentary, or formatting outside of code block.
